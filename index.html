@@ -6,6 +6,8 @@
   <title>FieldSight — Automated Field Image Classification</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -426,33 +428,57 @@
     #map-section h2 em { color: var(--gold-light); }
     #map-section .lead { color: rgba(245,240,230,0.55); }
     .map-container {
-      background: var(--dark-2); border: 1px solid rgba(139,105,20,0.2);
+      border: 1px solid rgba(139,105,20,0.2);
       border-radius: 2px; overflow: hidden; margin-top: 40px;
     }
-    .map-inner { height: 500px; position: relative; }
-    #site-map { width: 100%; height: 100%; }
-    .map-legend {
-      position: absolute; bottom: 20px; left: 20px;
-      background: rgba(26,18,8,0.9); border: 1px solid rgba(139,105,20,0.25);
-      border-radius: 2px; padding: 16px; backdrop-filter: blur(8px);
+    #leaflet-map { height: 520px; width: 100%; }
+    .leaflet-popup-content-wrapper {
+      background: rgba(26,18,8,0.97) !important;
+      border: 1px solid rgba(139,105,20,0.4) !important;
+      border-radius: 2px !important; box-shadow: 0 8px 32px rgba(0,0,0,0.5) !important;
+      color: var(--cream) !important;
     }
-    .map-legend h5 {
+    .leaflet-popup-tip { background: rgba(26,18,8,0.97) !important; }
+    .leaflet-popup-content { margin: 14px 18px !important; min-width: 200px; }
+    .popup-addr { font-family: 'Space Grotesk', sans-serif; font-size: 14px; font-weight: 600; color: #f5f0e6; margin-bottom: 8px; }
+    .popup-row { font-size: 12px; color: rgba(245,240,230,0.6); margin-bottom: 4px; line-height: 1.6; }
+    .popup-row strong { color: #f5f0e6; font-weight: 500; }
+    .popup-score { font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700; margin-top: 10px; }
+    .leaflet-control-attribution { font-size: 10px !important; }
+
+    /* ─── NEEDS REVIEW ─── */
+    #needs-review { background: var(--cream-2); }
+    .review-table { width: 100%; border-collapse: collapse; margin-top: 40px; }
+    .review-table th {
       font-size: 10px; font-weight: 700; letter-spacing: 0.14em;
-      text-transform: uppercase; color: var(--ash-pale); margin-bottom: 12px;
+      text-transform: uppercase; color: var(--ash-pale);
+      padding: 0 16px 12px; border-bottom: 1px solid var(--border-dark);
+      text-align: left;
     }
-    .map-legend-row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
-    .map-dot { width: 10px; height: 10px; border-radius: 50%; }
-    .map-legend-row span { font-size: 12px; color: rgba(245,240,230,0.65); }
-    .map-tooltip {
-      display: none; position: absolute;
-      background: rgba(26,18,8,0.95); border: 1px solid rgba(139,105,20,0.35);
-      border-radius: 2px; padding: 12px 16px;
-      font-size: 13px; pointer-events: none; z-index: 10;
-      min-width: 190px;
+    .review-table td {
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+      font-size: 13px; color: var(--ash);
     }
-    .map-tooltip.visible { display: block; }
-    .tooltip-addr { font-weight: 600; color: var(--cream); margin-bottom: 5px; }
-    .tooltip-details { font-size: 12px; color: rgba(245,240,230,0.6); line-height: 1.7; }
+    .review-table tr:hover td { background: var(--cream); }
+    .review-table td:first-child { font-weight: 500; color: var(--dark); }
+    .flag-badge {
+      display: inline-block; padding: 3px 10px; border-radius: 2px;
+      font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+      background: rgba(122,28,14,0.1); color: var(--burned); border: 1px solid rgba(122,28,14,0.2);
+    }
+
+    /* ─── FULL DATA TABLE ─── */
+    #full-data { background: var(--cream); }
+    .data-table-wrap { overflow-x: auto; margin-top: 40px; }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+    .data-table th {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--ash-pale); padding: 0 14px 10px; border-bottom: 1px solid var(--border-dark);
+      text-align: left; position: sticky; top: 0; background: var(--cream);
+    }
+    .data-table td { padding: 11px 14px; border-bottom: 1px solid var(--border); color: var(--ash); }
+    .data-table tr:hover td { background: var(--cream-2); }
+    .data-table td:first-child { color: var(--dark); font-weight: 500; }
 
     /* ─── EXPLORE / LINKS ─── */
     #links-section { background: var(--cream); }
@@ -919,22 +945,102 @@
 <section id="map-section">
   <div class="section-label">Spatial View</div>
   <h2>Sites mapped by <em>urgency</em></h2>
-  <p class="lead">Each point represents a surveyed address. Size and color encode the assigned priority score — hover to inspect site-level predictions.</p>
+  <p class="lead">Each marker represents a surveyed address in Altadena, CA. Color encodes priority score — click any marker to inspect site-level predictions.</p>
   <div class="map-container">
-    <div class="map-inner">
-      <canvas id="site-map"></canvas>
-      <div class="map-legend">
-        <h5>Priority Score</h5>
-        <div class="map-legend-row"><div class="map-dot" style="background:#7a1c0e;width:16px;height:16px;"></div><span>Critical — 60</span></div>
-        <div class="map-legend-row"><div class="map-dot" style="background:#c06010;width:13px;height:13px;"></div><span>High — 50</span></div>
-        <div class="map-legend-row"><div class="map-dot" style="background:#8b6914;width:11px;height:11px;"></div><span>Medium — 45</span></div>
-        <div class="map-legend-row"><div class="map-dot" style="background:#5a4a38;width:9px;height:9px;"></div><span>Standard — 35</span></div>
-      </div>
-      <div class="map-tooltip" id="map-tooltip">
-        <div class="tooltip-addr" id="tt-addr"></div>
-        <div class="tooltip-details" id="tt-details"></div>
-      </div>
-    </div>
+    <div id="leaflet-map"></div>
+  </div>
+</section>
+
+<!-- NEEDS REVIEW -->
+<section id="needs-review">
+  <div class="section-label">Review Queue</div>
+  <h2>Sites flagged for <em>human review</em></h2>
+  <p class="lead">Five sites received low-confidence predictions from one or both models. These are automatically flagged for manual inspection before dispatch decisions are made.</p>
+  <table class="review-table">
+    <thead>
+      <tr>
+        <th>Object ID</th>
+        <th>Meter Prediction</th>
+        <th>Meter Conf.</th>
+        <th>Site Prediction</th>
+        <th>Site Conf.</th>
+        <th>Priority Score</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>#619</td>
+        <td><span class="tag tag-burned">destroyed</span></td>
+        <td>83.9%</td>
+        <td><span class="tag tag-cleared">cleared</span></td>
+        <td>57.6% <small style="color:var(--burned)">low</small></td>
+        <td><span style="font-family:'Space Grotesk',sans-serif;font-weight:700;color:var(--missing)">57</span></td>
+        <td><span class="flag-badge">Needs Review</span></td>
+      </tr>
+      <tr>
+        <td>#1071</td>
+        <td><span class="tag tag-missing">damaged</span></td>
+        <td>85.7%</td>
+        <td><span class="tag tag-ruins">ruins</span></td>
+        <td>61.4% <small style="color:var(--burned)">low</small></td>
+        <td><span style="font-family:'Space Grotesk',sans-serif;font-weight:700;color:var(--missing)">52</span></td>
+        <td><span class="flag-badge">Needs Review</span></td>
+      </tr>
+      <tr>
+        <td>#718</td>
+        <td><span class="tag tag-missing">damaged</span></td>
+        <td>70.9% <small style="color:var(--burned)">low</small></td>
+        <td><span class="tag tag-ruins">ruins</span></td>
+        <td>59.7% <small style="color:var(--burned)">low</small></td>
+        <td><span style="font-family:'Space Grotesk',sans-serif;font-weight:700;color:var(--missing)">52</span></td>
+        <td><span class="flag-badge">Needs Review</span></td>
+      </tr>
+      <tr>
+        <td>#596</td>
+        <td><span class="tag tag-missing">damaged</span></td>
+        <td>63.1% <small style="color:var(--burned)">low</small></td>
+        <td><span class="tag tag-cleared">cleared</span></td>
+        <td>99.7%</td>
+        <td><span style="font-family:'Space Grotesk',sans-serif;font-weight:700;color:var(--gold)">42</span></td>
+        <td><span class="flag-badge">Needs Review</span></td>
+      </tr>
+      <tr>
+        <td>#964</td>
+        <td><span class="tag tag-missing">damaged</span></td>
+        <td>75.9% <small style="color:var(--debris)">borderline</small></td>
+        <td><span class="tag tag-cleared">cleared</span></td>
+        <td>63.4% <small style="color:var(--burned)">low</small></td>
+        <td><span style="font-family:'Space Grotesk',sans-serif;font-weight:700;color:var(--gold)">42</span></td>
+        <td><span class="flag-badge">Needs Review</span></td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- FULL DATA TABLE -->
+<section id="full-data">
+  <div class="section-label">Complete Dataset</div>
+  <h2>All 21 evaluated <em>survey points</em></h2>
+  <p class="lead">Full inference output from the pilot deployment — including APN, service connection length, confidence scores, and priority ranking for every evaluated site.</p>
+  <div class="data-table-wrap">
+    <table class="data-table" id="full-data-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Address</th>
+          <th>APN</th>
+          <th>Conn. Length (ft)</th>
+          <th>Meter</th>
+          <th>Meter Conf.</th>
+          <th>Site</th>
+          <th>Site Conf.</th>
+          <th>Review</th>
+          <th>Priority</th>
+        </tr>
+      </thead>
+      <tbody id="full-table-body"></tbody>
+    </table>
   </div>
 </section>
 
@@ -980,38 +1086,41 @@
 </footer>
 
 <script>
-/* ── Priority table ── */
+/* ── Dataset ── */
 const data=[
-  {id:3, addr:'3278 Alicia Ave',meter:'destroyed',meterConf:0.913,site:'ruins',siteConf:0.918,score:60},
-  {id:5, addr:'3340 Alicia Ave',meter:'destroyed',meterConf:0.753,site:'ruins',siteConf:0.908,score:60},
-  {id:15,addr:'3287 Alicia Ave',meter:'destroyed',meterConf:0.951,site:'ruins',siteConf:0.880,score:60},
-  {id:17,addr:'3368 Tonia Ave', meter:'destroyed',meterConf:0.855,site:'ruins',siteConf:0.650,score:60},
-  {id:19,addr:'95 Marathon Rd', meter:'destroyed',meterConf:0.857,site:'ruins',siteConf:0.881,score:60},
-  {id:21,addr:'1262 Rubio Vista',meter:'destroyed',meterConf:0.880,site:'ruins',siteConf:0.735,score:60},
-  {id:1, addr:'3375 Alicia Ave',meter:'destroyed',meterConf:0.852,site:'cleared',siteConf:0.991,score:50},
-  {id:8, addr:'3294 Alicia Ave',meter:'destroyed',meterConf:0.818,site:'cleared',siteConf:0.944,score:50},
-  {id:10,addr:'3322 Alicia Ave',meter:'destroyed',meterConf:0.978,site:'cleared',siteConf:0.813,score:50},
-  {id:13,addr:'3277 Alicia Ave',meter:'destroyed',meterConf:0.921,site:'cleared',siteConf:0.855,score:50},
-  {id:7, addr:'3332 Alicia Ave',meter:'damaged',  meterConf:0.864,site:'ruins',siteConf:0.999,score:45},
-  {id:14,addr:'3295 Alicia Ave',meter:'damaged',  meterConf:0.964,site:'ruins',siteConf:0.771,score:45},
-  {id:18,addr:'3322 Laurice Ave',meter:'damaged', meterConf:0.870,site:'ruins',siteConf:0.889,score:45},
-  {id:2, addr:'3358 Alicia Ave',meter:'damaged',  meterConf:0.871,site:'cleared',siteConf:0.945,score:35},
-  {id:4, addr:'3352 Alicia Ave',meter:'damaged',  meterConf:0.927,site:'cleared',siteConf:0.969,score:35},
-  {id:6, addr:'3288 Alicia Ave',meter:'damaged',  meterConf:0.874,site:'cleared',siteConf:0.678,score:35},
-  {id:9, addr:'3304 Alicia Ave',meter:'damaged',  meterConf:0.916,site:'cleared',siteConf:0.833,score:35},
-  {id:11,addr:'3314 Alicia Ave',meter:'damaged',  meterConf:0.745,site:'cleared',siteConf:0.998,score:35},
-  {id:12,addr:'3303 Alicia Ave',meter:'damaged',  meterConf:0.859,site:'cleared',siteConf:0.981,score:35},
-  {id:16,addr:'3268 Tonia Ave', meter:'damaged',  meterConf:0.889,site:'cleared',siteConf:0.988,score:35},
-  {id:20,addr:'3268 Summit Ave',meter:'damaged',  meterConf:0.963,site:'cleared',siteConf:0.984,score:35},
+  {id:1, addr:'3375 Alicia Ave',   apn:'5833-010-014', connLen:28.21, meter:'destroyed',meterConf:0.8524,site:'cleared',siteConf:0.9915,needsReview:0,score:50, lat:34.20187,lon:-118.14161},
+  {id:2, addr:'3358 Alicia Ave',   apn:'5833-009-004', connLen:13.78, meter:'damaged',  meterConf:0.8714,site:'cleared',siteConf:0.9448,needsReview:0,score:35, lat:34.20162,lon:-118.14166},
+  {id:3, addr:'3278 Alicia Ave',   apn:'5833-009-014', connLen:25.37, meter:'destroyed',meterConf:0.9131,site:'ruins',  siteConf:0.9183,needsReview:0,score:60, lat:34.20037,lon:-118.14251},
+  {id:4, addr:'3352 Alicia Ave',   apn:'5833-009-005', connLen:18.52, meter:'damaged',  meterConf:0.9273,site:'cleared',siteConf:0.9688,needsReview:0,score:35, lat:34.20145,lon:-118.14176},
+  {id:5, addr:'3340 Alicia Ave',   apn:'5833-009-006', connLen:20.43, meter:'destroyed',meterConf:0.7533,site:'ruins',  siteConf:0.9080,needsReview:0,score:60, lat:34.20129,lon:-118.14187},
+  {id:6, addr:'3288 Alicia Ave',   apn:'5833-009-013', connLen:13.19, meter:'damaged',  meterConf:0.8741,site:'cleared',siteConf:0.6780,needsReview:0,score:35, lat:34.20054,lon:-118.14243},
+  {id:7, addr:'3332 Alicia Ave',   apn:'5833-009-007', connLen:22.36, meter:'damaged',  meterConf:0.8642,site:'ruins',  siteConf:0.9994,needsReview:0,score:45, lat:34.20120,lon:-118.14193},
+  {id:8, addr:'3294 Alicia Ave',   apn:'5833-009-011', connLen:14.32, meter:'destroyed',meterConf:0.8177,site:'cleared',siteConf:0.9444,needsReview:0,score:50, lat:34.20065,lon:-118.14234},
+  {id:9, addr:'3304 Alicia Ave',   apn:'5833-009-010', connLen:12.52, meter:'damaged',  meterConf:0.9159,site:'cleared',siteConf:0.8330,needsReview:0,score:35, lat:34.20078,lon:-118.14226},
+  {id:10,addr:'3322 Alicia Ave',   apn:'5833-009-008', connLen:37.03, meter:'destroyed',meterConf:0.9776,site:'cleared',siteConf:0.8131,needsReview:0,score:50, lat:34.20102,lon:-118.14201},
+  {id:11,addr:'3314 Alicia Ave',   apn:'5833-009-009', connLen:16.70, meter:'damaged',  meterConf:0.7453,site:'cleared',siteConf:0.9980,needsReview:0,score:35, lat:34.20093,lon:-118.14214},
+  {id:12,addr:'3303 Alicia Ave',   apn:'5833-010-007', connLen:27.58, meter:'damaged',  meterConf:0.8586,site:'cleared',siteConf:0.9815,needsReview:0,score:35, lat:34.20081,lon:-118.14237},
+  {id:13,addr:'3277 Alicia Ave',   apn:'5833-010-004', connLen:28.36, meter:'destroyed',meterConf:0.9213,site:'cleared',siteConf:0.8550,needsReview:0,score:50, lat:34.20042,lon:-118.14264},
+  {id:14,addr:'3295 Alicia Ave',   apn:'5833-010-006', connLen:26.79, meter:'damaged',  meterConf:0.9644,site:'ruins',  siteConf:0.7709,needsReview:0,score:45, lat:34.20068,lon:-118.14245},
+  {id:15,addr:'3287 Alicia Ave',   apn:'5833-010-005', connLen:21.44, meter:'destroyed',meterConf:0.9514,site:'ruins',  siteConf:0.8804,needsReview:0,score:60, lat:34.20056,lon:-118.14253},
+  {id:16,addr:'3268 Tonia Ave',    apn:'5833-008-015', connLen:23.26, meter:'damaged',  meterConf:0.8891,site:'cleared',siteConf:0.9884,needsReview:0,score:35, lat:34.19999,lon:-118.14159},
+  {id:17,addr:'3368 Tonia Ave',    apn:'5833-008-004', connLen:25.52, meter:'destroyed',meterConf:0.8554,site:'ruins',  siteConf:0.6503,needsReview:0,score:60, lat:34.20142,lon:-118.14055},
+  {id:18,addr:'3322 Laurice Ave',  apn:'5833-007-004', connLen:37.21, meter:'damaged',  meterConf:0.8697,site:'ruins',  siteConf:0.8889,needsReview:0,score:45, lat:34.20038,lon:-118.14005},
+  {id:19,addr:'95 Marathon Rd',    apn:'5833-009-015', connLen:9.47,  meter:'destroyed',meterConf:0.8573,site:'ruins',  siteConf:0.8809,needsReview:0,score:60, lat:34.19997,lon:-118.14267},
+  {id:20,addr:'3268 Summit Ave',   apn:'5833-006-017', connLen:28.69, meter:'damaged',  meterConf:0.9632,site:'cleared',siteConf:0.9836,needsReview:0,score:35, lat:34.19868,lon:-118.13884},
+  {id:21,addr:'1262 Rubio Vista Rd',apn:'5843-030-019',connLen:16.65, meter:'destroyed',meterConf:0.8802,site:'ruins',  siteConf:0.7351,needsReview:0,score:60, lat:34.20184,lon:-118.12353},
 ];
 
-const tc=s=>s===60?'hi':s===50?'hi':s===45?'mid':'lo';
-const sc=s=>s===60?'score-hi':s===50?'score-hi':s===45?'score-mid':'score-lo';
+/* ── Shared tag helpers ── */
 const mTag=m=>m==='destroyed'?'<span class="tag tag-burned">destroyed</span>':'<span class="tag tag-missing">damaged</span>';
 const sTag=s=>s==='ruins'?'<span class="tag tag-ruins">debris</span>':'<span class="tag tag-cleared">cleared</span>';
+const tc=s=>s>=60?'hi':s>=45?'mid':'lo';
+const sc=s=>s>=60?'score-hi':s>=45?'score-mid':'score-lo';
 
+/* ── Priority table ── */
+const sortedData=[...data].sort((a,b)=>b.score-a.score||b.meterConf-a.meterConf);
 const table=document.getElementById('priority-table');
-data.forEach(d=>{
+sortedData.forEach(d=>{
   const el=document.createElement('div');
   el.className=`priority-item ${tc(d.score)}`;
   el.innerHTML=`<div><div class="addr">${d.addr}</div><div class="conf">${(d.meterConf*100).toFixed(0)}% confidence</div></div>
@@ -1020,81 +1129,61 @@ data.forEach(d=>{
   table.appendChild(el);
 });
 
-/* ── Canvas map ── */
+/* ── Full data table ── */
+const tbody=document.getElementById('full-table-body');
+const reviewLabel=r=>r?'<span class="flag-badge">Flag</span>':'—';
+data.forEach(d=>{
+  const tr=document.createElement('tr');
+  tr.innerHTML=`<td>${d.id}</td><td>${d.addr}</td><td style="font-size:11px;color:var(--ash-pale)">${d.apn}</td>
+    <td>${d.connLen.toFixed(1)}</td><td>${mTag(d.meter)}</td>
+    <td>${(d.meterConf*100).toFixed(1)}%</td><td>${sTag(d.site)}</td>
+    <td>${(d.siteConf*100).toFixed(1)}%</td><td>${reviewLabel(d.needsReview)}</td>
+    <td><span class="score-badge ${sc(d.score)}" style="font-size:15px">${d.score}</span></td>`;
+  tbody.appendChild(tr);
+});
+
+/* ── Leaflet map ── */
 (function(){
-  const canvas=document.getElementById('site-map');
-  const tooltip=document.getElementById('map-tooltip');
-  const ttAddr=document.getElementById('tt-addr');
-  const ttDets=document.getElementById('tt-details');
-  const dpr=window.devicePixelRatio||1;
-  const allLons=[-118.14161,-118.14166,-118.14251,-118.14176,-118.14187,-118.14243,-118.14193,-118.14234,-118.14226,-118.14201,-118.14214,-118.14237,-118.14264,-118.14245,-118.14253,-118.14159,-118.14055,-118.14005,-118.14267,-118.13884,-118.12353];
-  const allLats=[34.20187,34.20162,34.20037,34.20145,34.20129,34.20054,34.20120,34.20065,34.20078,34.20102,34.20093,34.20081,34.20042,34.20068,34.20056,34.19999,34.20142,34.20038,34.19997,34.19868,34.20184];
-  const minLon=Math.min(...allLons),maxLon=Math.max(...allLons);
-  const minLat=Math.min(...allLats),maxLat=Math.max(...allLats);
-  const PAD=60;
-  const scoreColor={60:'#7a1c0e',50:'#c06010',45:'#8b6914',35:'#5a4a38'};
+  const scoreColor={60:'#7a1c0e',50:'#c06010',45:'#8b6914',35:'#5a4838'};
   const scoreRadius={60:14,50:11,45:9,35:7};
-  let points=[];
 
-  function toCanvas(lon,lat){
-    const W=canvas.width/dpr,H=canvas.height/dpr;
-    return [PAD+(lon-minLon)/(maxLon-minLon)*(W-PAD*2),
-            (H-PAD)-(lat-minLat)/(maxLat-minLat)*(H-PAD*2)];
-  }
+  const map=L.map('leaflet-map',{zoomControl:true,scrollWheelZoom:false});
 
-  function draw(){
-    const ctx=canvas.getContext('2d');
-    ctx.scale(dpr,dpr);
-    const W=canvas.width/dpr,H=canvas.height/dpr;
-    ctx.clearRect(0,0,W,H);
-    // background
-    ctx.fillStyle='#1a1208'; ctx.fillRect(0,0,W,H);
-    // grid
-    ctx.strokeStyle='rgba(60,46,28,0.5)'; ctx.lineWidth=1;
-    for(let x=0;x<W;x+=60){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
-    for(let y=0;y<H;y+=60){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
-    ctx.fillStyle='rgba(139,105,20,0.35)'; ctx.font='11px Space Grotesk';
-    ctx.fillText('Alicia Ave Corridor',PAD,PAD-8);
-    ctx.fillText('Rubio Vista',W-110,PAD-8);
-    points=[];
-    data.forEach(d=>{
-      const [x,y]=toCanvas(allLons[d.id-1],allLats[d.id-1]);
-      const r=scoreRadius[d.score];
-      const col=scoreColor[d.score];
-      const grad=ctx.createRadialGradient(x,y,0,x,y,r*2.5);
-      grad.addColorStop(0,col+'55'); grad.addColorStop(1,'transparent');
-      ctx.beginPath(); ctx.arc(x,y,r*2.5,0,Math.PI*2);
-      ctx.fillStyle=grad; ctx.fill();
-      ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2);
-      ctx.fillStyle=col; ctx.fill();
-      ctx.strokeStyle='rgba(245,240,230,0.12)'; ctx.lineWidth=1.5; ctx.stroke();
-      points.push({x,y,r,d});
-    });
-    ctx.setTransform(1,0,0,1,0,0);
-  }
+  /* ESRI satellite basemap */
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{
+    attribution:'Tiles &copy; Esri &mdash; Source: Esri, USGS, NOAA',
+    maxZoom:20
+  }).addTo(map);
 
-  function resize(){
-    const rect=canvas.parentElement.getBoundingClientRect();
-    canvas.width=rect.width*dpr; canvas.height=rect.height*dpr;
-    canvas.style.width=rect.width+'px'; canvas.style.height=rect.height+'px';
-    draw();
-  }
+  /* Labels overlay */
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{
+    attribution:'',maxZoom:20,opacity:0.7
+  }).addTo(map);
 
-  canvas.addEventListener('mousemove',e=>{
-    const rect=canvas.getBoundingClientRect();
-    const mx=e.clientX-rect.left,my=e.clientY-rect.top;
-    let hit=null;
-    for(const p of points){const dx=mx-p.x,dy=my-p.y;if(dx*dx+dy*dy<=(p.r+6)*(p.r+6)){hit=p;break;}}
-    if(hit){
-      ttAddr.textContent=hit.d.addr;
-      ttDets.innerHTML=`Meter: <strong>${hit.d.meter}</strong> (${(hit.d.meterConf*100).toFixed(0)}%)<br>Site: <strong>${hit.d.site}</strong> (${(hit.d.siteConf*100).toFixed(0)}%)<br>Priority Score: <strong>${hit.d.score}</strong>`;
-      tooltip.style.left=(mx+16)+'px'; tooltip.style.top=(my-20)+'px';
-      tooltip.classList.add('visible'); canvas.style.cursor='crosshair';
-    } else { tooltip.classList.remove('visible'); canvas.style.cursor='default'; }
+  const bounds=[];
+  data.forEach(d=>{
+    const col=scoreColor[d.score];
+    const r=scoreRadius[d.score];
+    const marker=L.circleMarker([d.lat,d.lon],{
+      radius:r, fillColor:col, color:'rgba(245,240,230,0.6)',
+      weight:1.5, opacity:1, fillOpacity:0.92
+    }).addTo(map);
+
+    const reviewNote=d.needsReview?'<div class="popup-row" style="color:#c06010;margin-top:6px">Flagged for human review</div>':'';
+    marker.bindPopup(`
+      <div class="popup-addr">${d.addr}</div>
+      <div class="popup-row">APN: <strong>${d.apn}</strong></div>
+      <div class="popup-row">Connection: <strong>${d.connLen.toFixed(1)} ft</strong></div>
+      <div class="popup-row">Meter: <strong>${d.meter}</strong> — ${(d.meterConf*100).toFixed(1)}%</div>
+      <div class="popup-row">Site: <strong>${d.site}</strong> — ${(d.siteConf*100).toFixed(1)}%</div>
+      ${reviewNote}
+      <div class="popup-score" style="color:${col}">Score: ${d.score}</div>
+    `,{maxWidth:240});
+
+    bounds.push([d.lat,d.lon]);
   });
-  canvas.addEventListener('mouseleave',()=>tooltip.classList.remove('visible'));
-  resize();
-  window.addEventListener('resize',resize);
+
+  map.fitBounds(bounds,{padding:[40,40]});
 })();
 </script>
 </body>
